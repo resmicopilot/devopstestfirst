@@ -1,0 +1,57 @@
+
+name: CI - .NET Web App
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            7.0.x
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --configuration Release --no-restore
+
+      # This runs tests only if a test project exists
+      - name: Discover and run tests (if any)
+        run: |
+          set -e
+          TEST_PROJECTS=$(git ls-files '*Tests.csproj' '*Test.csproj' || true)
+          if [ -z "$TEST_PROJECTS" ]; then
+            echo "No test projects found. Skipping test step."
+            exit 0
+          fi
+
+          mkdir -p TestResults
+          for proj in $TEST_PROJECTS; do
+            echo "Running tests for $proj"
+            dotnet test "$proj" \
+              --configuration Release \
+              --no-build \
+              --collect:"XPlat Code Coverage" \
+              --logger "trx;LogFileName=$(basename $proj).trx" \
+              --results-directory "TestResults"
+          done
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults
